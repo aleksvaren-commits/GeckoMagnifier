@@ -1,13 +1,13 @@
-# Gecko Magnifier 0.2.0
+# Gecko Magnifier 0.2.1
 
 Gecko Magnifier is an Android accessibility-based screen magnifier prototype for Geckotouch interactive displays.
 
-## What's new in 0.2.0
+## What's new in 0.2.1
 - New Gecko detective launcher icon, matching the approved mascot direction.
 - Refreshed landscape start screen with cream / pale-green surfaces, stronger typography and clearer service status.
 - Redesigned floating control panel: compact footprint, larger readable labels, distinct primary zoom action, +/- scale controls and reset.
 - Keeps the Android native fullscreen accessibility magnification engine from 0.1.2.
-- GitHub Actions artifact is named `GeckoMagnifier-0.2.0-debug`.
+- GitHub Actions artifact is named `GeckoMagnifier-0.2.1-debug`.
 
 ## Current behavior
 - Android Accessibility Magnification is used as the image engine.
@@ -20,7 +20,7 @@ Gecko Magnifier is an Android accessibility-based screen magnifier prototype for
 This version still uses Android's native fullscreen magnification. It does **not** implement an independent circular or rectangular lens window. This must be treated as a separate rendering feature and validated on the target Geckotouch firmware.
 
 ## Build
-GitHub Actions: Actions → Build Gecko Magnifier APK → Run workflow. Download `GeckoMagnifier-0.2.0-debug` from Artifacts.
+GitHub Actions: Actions → Build Gecko Magnifier APK → Run workflow. Download `GeckoMagnifier-0.2.1-debug` from Artifacts.
 
 Local build requirements: JDK 17, Android SDK Platform 35, Android Build Tools 35.0.0, Gradle 8.9.
 
@@ -34,3 +34,9 @@ Local build requirements: JDK 17, Android SDK Platform 35, Android Build Tools 3
 
 ## Brand direction
 Uses the Geckotouch palette: SGBUS Green `#60D812`, Office Green `#067D06`, Outer Space `#474747`, White `#FFFFFF`. The approved detective-gecko artwork is used for launcher branding.
+
+
+## 0.2.1 UI update
+- The floating detective gecko icon is now the only entry point to the controls.
+- Tapping the gecko opens/closes the control panel directly.
+- Removed the secondary green G button and duplicate mascot from the expanded panel header.

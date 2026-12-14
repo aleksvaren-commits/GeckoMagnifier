@@ -56,21 +56,19 @@ class MagnifierAccessibilityService : AccessibilityService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = cardBackground()
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = null
+            setPadding(0, 0, 0, 0)
             elevation = dp(8).toFloat()
         }
-        val bubble = TextView(this).apply {
-            text = "G"
-            textSize = 22f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(0xFF17220C.toInt())
-            gravity = Gravity.CENTER
-            background = rounded(0xFF60D812.toInt(), 100f)
-            minWidth = dp(54)
-            minHeight = dp(48)
+        // The detective gecko is the single floating entry point. Tapping it
+        // opens/closes the controls directly; there is no secondary G button.
+        val bubble = android.widget.ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Открыть панель Gecko Magnifier"
             isClickable = true
             isFocusable = true
+            elevation = dp(8).toFloat()
         }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -82,16 +80,9 @@ class MagnifierAccessibilityService : AccessibilityService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val mascot = android.widget.ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher)
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            background = rounded(0xFFFFFFFF.toInt(), 12f)
-            clipToOutline = true
-        }
-        header.addView(mascot, LinearLayout.LayoutParams(dp(42), dp(42)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), 0, 0, 0)
+            setPadding(dp(2), 0, 0, 0)
         }
         brand.addView(label("GECKO MAGNIFIER", 13f, 0xFF245A18.toInt(), true, Gravity.START))
         brand.addView(label("Управление лупой", 11f, 0xFF65705C.toInt(), false, Gravity.START))
@@ -123,7 +114,7 @@ class MagnifierAccessibilityService : AccessibilityService() {
         resetParams.topMargin = dp(6)
         controls.addView(reset, resetParams)
 
-        root.addView(bubble)
+        root.addView(bubble, LinearLayout.LayoutParams(dp(68), dp(68)))
         root.addView(controls)
 
         val params = WindowManager.LayoutParams(
@@ -202,7 +193,16 @@ class MagnifierAccessibilityService : AccessibilityService() {
     }
 
     private fun togglePanel() {
-        panel?.visibility = if (panel?.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        val root = rootOverlay ?: return
+        val expanded = panel?.visibility != View.VISIBLE
+        panel?.visibility = if (expanded) View.VISIBLE else View.GONE
+        root.background = if (expanded) cardBackground() else null
+        val inset = if (expanded) dp(10) else 0
+        root.setPadding(inset, inset, inset, inset)
+        root.requestLayout()
+        overlayParams?.let { params ->
+            runCatching { windowManager?.updateViewLayout(root, params) }
+        }
     }
 
     private fun toggleZoom() {

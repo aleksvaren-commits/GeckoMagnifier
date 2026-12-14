@@ -73,7 +73,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(14), dp(18), dp(14))
         }
         instruction.addView(text("БЫСТРЫЙ ЗАПУСК", 13, DARK_GREEN, true))
-        instruction.addView(text("1. Включите службу Gecko Magnifier в специальных возможностях Android.\n2. Вернитесь на рабочий стол — появится плавающая кнопка G.\n3. Откройте панель управления и включите увеличение.", 16, DARK, false).apply { setPadding(0, dp(8), 0, 0) })
+        instruction.addView(text("1. Включите службу Gecko Magnifier в специальных возможностях Android.\n2. Вернитесь на рабочий стол — появится плавающий маскот-детектив.\n3. Нажмите на маскота, чтобы открыть панель управления, и включите увеличение.", 16, DARK, false).apply { setPadding(0, dp(8), 0, 0) })
         val instructionParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         instructionParams.topMargin = dp(12)
         root.addView(instruction, instructionParams)
