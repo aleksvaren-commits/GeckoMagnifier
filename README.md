@@ -1,14 +1,14 @@
 # Gecko Magnifier — Android MVP source
 
-**Version:** 0.1.1  
+**Version:** 0.1.2  
 **Target device:** Geckotouch interactive panel, Android 14, landscape, 3840×2160 @ 60 Hz  
 **Application ID:** `com.geckotouch.magnifier`
 
-## Что входит в 0.1.1
+## Что входит в 0.1.2
 
 - Исходный Android Studio / Kotlin-проект из версии 0.1.0.
 - GitHub Actions workflow для автоматической сборки debug APK.
-- Версия приложения обновлена до `0.1.1` (`versionCode = 2`).
+- Версия приложения обновлена до `0.1.2` (`versionCode = 2`).
 - Автоматическая публикация APK как GitHub Actions Artifact.
 
 ## Текущая функциональность MVP
@@ -34,7 +34,7 @@ Gradle Wrapper в архив не включён: workflow самостояте�
 3. Загрузите **содержимое папки `GeckoMagnifier`** в корень репозитория (вместе с `.github`).
 4. Откройте вкладку **Actions** в репозитории.
 5. Выберите workflow **Build Gecko Magnifier APK** и нажмите **Run workflow**. При последующих push в `main` или `master` сборка запустится автоматически.
-6. Откройте завершённый запуск workflow и скачайте artifact `GeckoMagnifier-0.1.1-debug` внизу страницы.
+6. Откройте завершённый запуск workflow и скачайте artifact `GeckoMagnifier-0.1.2-debug` внизу страницы.
 7. Распакуйте artifact — внутри будет `app-debug.apk`.
 
 Если GitHub предложит разрешить Actions для репозитория, разрешите запуск workflow.
@@ -77,3 +77,8 @@ Gradle Wrapper в архив не включён: workflow самостояте�
 ## Статус проверки
 
 Архив содержит исходный код и конфигурацию CI. APK в этой среде не собирался, а работа на физической панели не проверялась. Первый реальный результат сборки будет доступен в GitHub Actions после загрузки проекта.
+
+
+## Build pipeline note (0.1.2)
+
+The GitHub Actions workflow uses `android-actions/setup-android@v4`. Do not downgrade this step to `@v3`: older versions may request the removed Android SDK `tools` package and fail with `Failed to find package 'tools'`. The current workflow installs only `platforms;android-35` and `build-tools;35.0.0` after SDK setup.
