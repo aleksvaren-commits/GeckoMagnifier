@@ -1,0 +1,249 @@
+package com.geckotouch.magnifier
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.accessibilityservice.MagnificationConfig
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Uses Android's native accessibility magnification pipeline. This avoids copying
+ * 4K frames through CPU bitmaps and lets SurfaceFlinger/GPU perform the zoom.
+ */
+class MagnifierAccessibilityService : AccessibilityService() {
+    private var windowManager: WindowManager? = null
+    private var rootOverlay: LinearLayout? = null
+    private var panel: LinearLayout? = null
+    private var status: TextView? = null
+    private var isZoomed = false
+    private var scale = 2.0f
+    private var centerX = 0f
+    private var centerY = 0f
+    private var screenWidth = 3840f
+    private var screenHeight = 2160f
+    private var overlayParams: WindowManager.LayoutParams? = null
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        serviceInfo = serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        }
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val metrics = resources.displayMetrics
+        screenWidth = metrics.widthPixels.toFloat()
+        screenHeight = metrics.heightPixels.toFloat()
+        centerX = screenWidth / 2f
+        centerY = screenHeight / 2f
+        createOverlay()
+    }
+
+    private fun createOverlay() {
+        if (rootOverlay != null) return
+        val wm = windowManager ?: return
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(0xEE474747.toInt(), 22f)
+            setPadding(10, 10, 10, 10)
+        }
+        val bubble = Button(this).apply {
+            text = "G"
+            textSize = 22f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Color.BLACK)
+            background = rounded(0xFF60D812.toInt(), 100f)
+            minWidth = dp(58)
+            minHeight = dp(58)
+            setOnClickListener { togglePanel() }
+        }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        val heading = TextView(this).apply {
+            text = "GECKO MAGNIFIER"
+            textSize = 12f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(0xFF60D812.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        }
+        val zoomLabel = TextView(this).apply {
+            text = "УВЕЛИЧЕНИЕ"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        status = TextView(this).apply {
+            text = "ВЫКЛ · 2.0×"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        row.addView(actionButton("−") { changeScale(-0.5f) })
+        row.addView(actionButton("+") { changeScale(0.5f) })
+        val toggle = actionButton("ЛУПА") { toggleZoom() }
+        val reset = actionButton("СБРОС") { resetZoom() }
+        controls.addView(heading)
+        controls.addView(zoomLabel)
+        controls.addView(status)
+        controls.addView(row)
+        controls.addView(toggle)
+        controls.addView(reset)
+        root.addView(bubble)
+        root.addView(controls)
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(24)
+            y = dp(160)
+        }
+        // Drag the floating control from its green handle.
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
+        var dragged = false
+        bubble.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY
+                    startX = params.x; startY = params.y
+                    dragged = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) dragged = true
+                    if (dragged) {
+                        params.x = (startX - dx.toInt()).coerceAtLeast(0)
+                        params.y = (startY + dy.toInt()).coerceAtLeast(0)
+                        wm.updateViewLayout(root, params)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!dragged) togglePanel()
+                    true
+                }
+                else -> true
+            }
+        }
+        rootOverlay = root
+        panel = controls
+        overlayParams = params
+        wm.addView(root, params)
+    }
+
+    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        textSize = 12f
+        setTextColor(Color.BLACK)
+        background = rounded(0xFF60D812.toInt(), 12f)
+        setPadding(dp(8), dp(2), dp(8), dp(2))
+        setOnClickListener { action() }
+    }
+
+    private fun togglePanel() {
+        panel?.visibility = if (panel?.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+    }
+
+    private fun toggleZoom() {
+        if (isZoomed) resetZoom() else applyZoom()
+    }
+
+    private fun applyZoom() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val config = MagnificationConfig.Builder()
+            .setMode(MagnificationConfig.MAGNIFICATION_MODE_FULLSCREEN)
+            .setScale(scale)
+            .setCenterX(centerX)
+            .setCenterY(centerY)
+            .build()
+        isZoomed = magnificationController.setMagnificationConfig(config, true)
+        updateStatus()
+    }
+
+    private fun changeScale(delta: Float) {
+        scale = (scale + delta).coerceIn(2.0f, 5.0f)
+        if (isZoomed) applyZoom() else updateStatus()
+    }
+
+    private fun moveCenter(dx: Float, dy: Float) {
+        centerX = (centerX + dx).coerceIn(0f, screenWidth)
+        centerY = (centerY + dy).coerceIn(0f, screenHeight)
+        if (isZoomed) applyZoom()
+    }
+
+    private fun resetZoom() {
+        magnificationController.reset(true)
+        isZoomed = false
+        centerX = screenWidth / 2f
+        centerY = screenHeight / 2f
+        updateStatus()
+    }
+
+    private fun updateStatus() {
+        status?.text = (if (isZoomed) "ВКЛ" else "ВЫКЛ") + " · ${"%.1f".format(scale)}×"
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        val step = 100f
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> { moveCenter(-step, 0f); isZoomed }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { moveCenter(step, 0f); isZoomed }
+            KeyEvent.KEYCODE_DPAD_UP -> { moveCenter(0f, -step); isZoomed }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { moveCenter(0f, step); isZoomed }
+            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD,
+            KeyEvent.KEYCODE_ZOOM_IN -> { changeScale(0.5f); true }
+            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT,
+            KeyEvent.KEYCODE_ZOOM_OUT -> { changeScale(-0.5f); true }
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> { toggleZoom(); true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                if (isZoomed) { resetZoom(); true } else false
+            }
+            else -> false
+        }
+    }
+
+    override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() = resetZoom()
+
+    override fun onDestroy() {
+        rootOverlay?.let { runCatching { windowManager?.removeView(it) } }
+        rootOverlay = null
+        super.onDestroy()
+    }
+
+    private fun rounded(color: Int, radiusDp: Float) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radiusDp.toInt()).toFloat()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}
