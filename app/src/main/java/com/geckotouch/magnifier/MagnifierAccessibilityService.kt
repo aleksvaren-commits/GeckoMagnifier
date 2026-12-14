@@ -74,28 +74,36 @@ class MagnifierAccessibilityService : AccessibilityService() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             visibility = View.GONE
-            setPadding(dp(3), dp(8), dp(3), dp(3))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), 0, 0, 0)
-        }
-        brand.addView(label("GECKO MAGNIFIER", 13f, 0xFF245A18.toInt(), true, Gravity.START))
-        brand.addView(label("Управление лупой", 11f, 0xFF65705C.toInt(), false, Gravity.START))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(label("GECKO MAGNIFIER", 16f, 0xFF245A18.toInt(), true, Gravity.START))
+        brand.addView(label("Управление увеличением", 13f, 0xFF65705C.toInt(), false, Gravity.START))
         header.addView(brand, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        controls.addView(header)
-
-        status = label("ВЫКЛ · 2.0×", 17f, 0xFF24321D.toInt(), true, Gravity.CENTER).apply {
-            setPadding(0, dp(9), 0, dp(8))
+        val close = TextView(this).apply {
+            text = "×"
+            textSize = 28f
+            setTextColor(0xFF245A18.toInt())
+            gravity = Gravity.CENTER
+            isClickable = true
+            setPadding(dp(8), 0, dp(4), 0)
+            contentDescription = "Свернуть панель"
+            setOnClickListener { togglePanel() }
         }
-        controls.addView(status)
+        header.addView(close, LinearLayout.LayoutParams(dp(40), dp(40)))
+        controls.addView(header, LinearLayout.LayoutParams(dp(320), LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        status = label("ВЫКЛ · 2.0×", 23f, 0xFF24321D.toInt(), true, Gravity.CENTER).apply {
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        controls.addView(status, LinearLayout.LayoutParams(dp(320), LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val toggle = actionButton("ВКЛЮЧИТЬ ЛУПУ", true) { toggleZoom() }
-        controls.addView(toggle, LinearLayout.LayoutParams(dp(220), dp(42)))
+        controls.addView(toggle, LinearLayout.LayoutParams(dp(320), dp(54)))
 
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -103,19 +111,17 @@ class MagnifierAccessibilityService : AccessibilityService() {
         }
         val minus = actionButton("−  УМЕНЬШИТЬ", false) { changeScale(-0.5f) }
         val plus = actionButton("+  УВЕЛИЧИТЬ", false) { changeScale(0.5f) }
-        row.addView(minus, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
-        row.addView(plus, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
-        val rowParams = LinearLayout.LayoutParams(dp(220), dp(38))
-        rowParams.topMargin = dp(6)
+        row.addView(minus, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        row.addView(plus, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
+        val rowParams = LinearLayout.LayoutParams(dp(320), dp(48)).apply { topMargin = dp(8) }
         controls.addView(row, rowParams)
 
         val reset = actionButton("↻  СБРОС", false, true) { resetZoom() }
-        val resetParams = LinearLayout.LayoutParams(dp(220), dp(34))
-        resetParams.topMargin = dp(6)
+        val resetParams = LinearLayout.LayoutParams(dp(320), dp(46)).apply { topMargin = dp(8) }
         controls.addView(reset, resetParams)
 
         root.addView(bubble, LinearLayout.LayoutParams(dp(68), dp(68)))
-        root.addView(controls)
+        root.addView(controls, LinearLayout.LayoutParams(dp(352), LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -165,12 +171,12 @@ class MagnifierAccessibilityService : AccessibilityService() {
 
     private fun actionButton(label: String, primary: Boolean, neutral: Boolean = false, action: () -> Unit) = TextView(this).apply {
         text = label
-        textSize = if (primary) 13f else 11f
+        textSize = if (primary) 16f else 13f
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
         setTextColor(if (neutral) 0xFF245A18.toInt() else 0xFF17220C.toInt())
         gravity = Gravity.CENTER
         background = if (neutral) rounded(0xFFFFFFFF.toInt(), 12f) else rounded(if (primary) 0xFF60D812.toInt() else 0xFFB7ED78.toInt(), 12f)
-        setPadding(dp(5), dp(3), dp(5), dp(3))
+        setPadding(dp(8), dp(4), dp(8), dp(4))
         isClickable = true
         isFocusable = true
         setOnClickListener { action() }
@@ -196,8 +202,10 @@ class MagnifierAccessibilityService : AccessibilityService() {
         val root = rootOverlay ?: return
         val expanded = panel?.visibility != View.VISIBLE
         panel?.visibility = if (expanded) View.VISIBLE else View.GONE
+        // Show either the gecko launcher bubble OR the expanded control card, never both.
+        root.getChildAt(0)?.visibility = if (expanded) View.GONE else View.VISIBLE
         root.background = if (expanded) cardBackground() else null
-        val inset = if (expanded) dp(10) else 0
+        val inset = if (expanded) dp(8) else 0
         root.setPadding(inset, inset, inset, inset)
         root.requestLayout()
         overlayParams?.let { params ->
