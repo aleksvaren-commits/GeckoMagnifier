@@ -56,58 +56,73 @@ class MagnifierAccessibilityService : AccessibilityService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = rounded(0xEE474747.toInt(), 22f)
-            setPadding(10, 10, 10, 10)
+            background = cardBackground()
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            elevation = dp(8).toFloat()
         }
-        val bubble = Button(this).apply {
+        val bubble = TextView(this).apply {
             text = "G"
             textSize = 22f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(Color.BLACK)
+            setTextColor(0xFF17220C.toInt())
+            gravity = Gravity.CENTER
             background = rounded(0xFF60D812.toInt(), 100f)
-            minWidth = dp(58)
-            minHeight = dp(58)
-            setOnClickListener { togglePanel() }
+            minWidth = dp(54)
+            minHeight = dp(48)
+            isClickable = true
+            isFocusable = true
         }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             visibility = View.GONE
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(dp(3), dp(8), dp(3), dp(3))
         }
-        val heading = TextView(this).apply {
-            text = "GECKO MAGNIFIER"
-            textSize = 12f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(0xFF60D812.toInt())
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(8))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val zoomLabel = TextView(this).apply {
-            text = "УВЕЛИЧЕНИЕ"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
+        val mascot = android.widget.ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            background = rounded(0xFFFFFFFF.toInt(), 12f)
+            clipToOutline = true
         }
-        status = TextView(this).apply {
-            text = "ВЫКЛ · 2.0×"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(8))
+        header.addView(mascot, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, 0, 0)
         }
-        val row = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        row.addView(actionButton("−") { changeScale(-0.5f) })
-        row.addView(actionButton("+") { changeScale(0.5f) })
-        val toggle = actionButton("ЛУПА") { toggleZoom() }
-        val reset = actionButton("СБРОС") { resetZoom() }
-        controls.addView(heading)
-        controls.addView(zoomLabel)
+        brand.addView(label("GECKO MAGNIFIER", 13f, 0xFF245A18.toInt(), true, Gravity.START))
+        brand.addView(label("Управление лупой", 11f, 0xFF65705C.toInt(), false, Gravity.START))
+        header.addView(brand, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        controls.addView(header)
+
+        status = label("ВЫКЛ · 2.0×", 17f, 0xFF24321D.toInt(), true, Gravity.CENTER).apply {
+            setPadding(0, dp(9), 0, dp(8))
+        }
         controls.addView(status)
-        controls.addView(row)
-        controls.addView(toggle)
-        controls.addView(reset)
+
+        val toggle = actionButton("ВКЛЮЧИТЬ ЛУПУ", true) { toggleZoom() }
+        controls.addView(toggle, LinearLayout.LayoutParams(dp(220), dp(42)))
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val minus = actionButton("−  УМЕНЬШИТЬ", false) { changeScale(-0.5f) }
+        val plus = actionButton("+  УВЕЛИЧИТЬ", false) { changeScale(0.5f) }
+        row.addView(minus, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(4) })
+        row.addView(plus, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(4) })
+        val rowParams = LinearLayout.LayoutParams(dp(220), dp(38))
+        rowParams.topMargin = dp(6)
+        controls.addView(row, rowParams)
+
+        val reset = actionButton("↻  СБРОС", false, true) { resetZoom() }
+        val resetParams = LinearLayout.LayoutParams(dp(220), dp(34))
+        resetParams.topMargin = dp(6)
+        controls.addView(reset, resetParams)
+
         root.addView(bubble)
         root.addView(controls)
 
@@ -123,7 +138,6 @@ class MagnifierAccessibilityService : AccessibilityService() {
             x = dp(24)
             y = dp(160)
         }
-        // Drag the floating control from its green handle.
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
         var dragged = false
         bubble.setOnTouchListener { _, event ->
@@ -158,13 +172,33 @@ class MagnifierAccessibilityService : AccessibilityService() {
         wm.addView(root, params)
     }
 
-    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
+    private fun actionButton(label: String, primary: Boolean, neutral: Boolean = false, action: () -> Unit) = TextView(this).apply {
         text = label
-        textSize = 12f
-        setTextColor(Color.BLACK)
-        background = rounded(0xFF60D812.toInt(), 12f)
-        setPadding(dp(8), dp(2), dp(8), dp(2))
+        textSize = if (primary) 13f else 11f
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        setTextColor(if (neutral) 0xFF245A18.toInt() else 0xFF17220C.toInt())
+        gravity = Gravity.CENTER
+        background = if (neutral) rounded(0xFFFFFFFF.toInt(), 12f) else rounded(if (primary) 0xFF60D812.toInt() else 0xFFB7ED78.toInt(), 12f)
+        setPadding(dp(5), dp(3), dp(5), dp(3))
+        isClickable = true
+        isFocusable = true
         setOnClickListener { action() }
+    }
+
+    private fun label(value: String, size: Float, color: Int, bold: Boolean, gravityValue: Int) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+        gravity = gravityValue
+        typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+    }
+
+    private fun cardBackground() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(0xFFFFFDF4.toInt(), 0xFFEAF5D5.toInt())
+    ).apply {
+        cornerRadius = dp(18).toFloat()
+        setStroke(dp(1), 0xFFD8E8B8.toInt())
     }
 
     private fun togglePanel() {

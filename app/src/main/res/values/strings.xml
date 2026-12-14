@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">Gecko Magnifier</string>
-    <string name="accessibility_service_description">Управление увеличением экрана и командами пульта Gecko Magnifier.</string>
+    <string name="accessibility_service_description">Плавающее управление увеличением экрана Gecko Magnifier.</string>
 </resources>
