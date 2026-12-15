@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.MagnificationConfig
 import android.graphics.Color
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -28,6 +30,8 @@ class MagnifierAccessibilityService : AccessibilityService() {
     private var rootOverlay: LinearLayout? = null
     private var panel: LinearLayout? = null
     private var status: TextView? = null
+    private var diagnosticsText: TextView? = null
+    private val diagnosticLines = ArrayDeque<String>()
     private var isZoomed = false
     private var scale = 2.0f
     private var centerX = 0f
@@ -119,6 +123,30 @@ class MagnifierAccessibilityService : AccessibilityService() {
         val reset = actionButton("↻  СБРОС", false, true) { resetZoom() }
         val resetParams = LinearLayout.LayoutParams(dp(320), dp(46)).apply { topMargin = dp(8) }
         controls.addView(reset, resetParams)
+
+        val diagnosticToggle = actionButton("ДИАГНОСТИКА ПУЛЬТА", false, true) {
+            diagnosticsText?.visibility = if (diagnosticsText?.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        val diagnosticToggleParams = LinearLayout.LayoutParams(dp(320), dp(42)).apply { topMargin = dp(8) }
+        controls.addView(diagnosticToggle, diagnosticToggleParams)
+
+        val diagnosticActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val clearLog = actionButton("ОЧИСТИТЬ", false, true) { diagnosticLines.clear(); refreshDiagnosticText() }
+        val copyLog = actionButton("КОПИРОВАТЬ", false, true) {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Gecko remote diagnostics", diagnosticLines.joinToString("\n")))
+        }
+        diagnosticActions.addView(clearLog, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) })
+        diagnosticActions.addView(copyLog, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(5) })
+        controls.addView(diagnosticActions, LinearLayout.LayoutParams(dp(320), dp(40)).apply { topMargin = dp(4) })
+
+        diagnosticsText = label("Нажмите любую кнопку пульта…", 12f, 0xFF24321D.toInt(), false, Gravity.START).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(0xFFF2F6E8.toInt(), 10f)
+            visibility = View.GONE
+            maxLines = 10
+        }
+        controls.addView(diagnosticsText, LinearLayout.LayoutParams(dp(320), dp(150)).apply { topMargin = dp(6) })
 
         root.addView(bubble, LinearLayout.LayoutParams(dp(68), dp(68)))
         root.addView(controls, LinearLayout.LayoutParams(dp(352), LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -253,6 +281,7 @@ class MagnifierAccessibilityService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        recordKeyEvent(event)
         if (event.action != KeyEvent.ACTION_DOWN) return false
         val step = 100f
         return when (event.keyCode) {
@@ -270,6 +299,24 @@ class MagnifierAccessibilityService : AccessibilityService() {
             }
             else -> false
         }
+    }
+
+
+    private fun recordKeyEvent(event: KeyEvent) {
+        val actionName = when (event.action) {
+            KeyEvent.ACTION_DOWN -> "DOWN"
+            KeyEvent.ACTION_UP -> "UP"
+            KeyEvent.ACTION_MULTIPLE -> "MULTIPLE"
+            else -> event.action.toString()
+        }
+        val line = "${KeyEvent.keyCodeToString(event.keyCode)} | code=${event.keyCode} | scan=${event.scanCode} | $actionName | device=${event.deviceId} | repeat=${event.repeatCount} | source=0x${event.source.toString(16)}"
+        diagnosticLines.addFirst(line)
+        while (diagnosticLines.size > 20) diagnosticLines.removeLast()
+        refreshDiagnosticText()
+    }
+
+    private fun refreshDiagnosticText() {
+        diagnosticsText?.text = if (diagnosticLines.isEmpty()) "Нажмите любую кнопку пульта…" else diagnosticLines.joinToString("\n")
     }
 
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) = Unit

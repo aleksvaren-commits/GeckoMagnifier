@@ -1,6 +1,12 @@
-# Gecko Magnifier 0.2.2
+# Gecko Magnifier 0.2.3
 
 Gecko Magnifier is an Android accessibility-based screen magnifier prototype for Geckotouch interactive displays.
+
+## What's new in 0.2.3
+- Added an in-app remote diagnostics panel to the floating control card.
+- Logs Android KeyEvents delivered to the accessibility service: key name/code, scan code, DOWN/UP action, device ID, repeat count and input source.
+- Added clear and copy-to-clipboard controls for the diagnostic log.
+- The diagnostic panel is optional and hidden until opened.
 
 ## What's new in 0.2.2
 - Fixed overlay panel width to 352dp so Russian labels no longer wrap into narrow columns.
@@ -11,7 +17,16 @@ Gecko Magnifier is an Android accessibility-based screen magnifier prototype for
 - Refreshed landscape start screen with cream / pale-green surfaces, stronger typography and clearer service status.
 - Redesigned floating control panel: compact footprint, larger readable labels, distinct primary zoom action, +/- scale controls and reset.
 - Keeps the Android native fullscreen accessibility magnification engine from 0.1.2.
-- GitHub Actions artifact is named `GeckoMagnifier-0.2.2-debug`.
+- GitHub Actions artifact is named `GeckoMagnifier-0.2.3-debug`.
+
+## Remote diagnostics
+1. Enable the Gecko Magnifier accessibility service.
+2. Open the floating detective-gecko panel.
+3. Tap “ДИАГНОСТИКА ПУЛЬТА”.
+4. Press buttons on the IR remote. Newest events appear first.
+5. Use “КОПИРОВАТЬ” to copy the log and share it for analysis, or “ОЧИСТИТЬ” to reset the list.
+
+The diagnostic view can only show KeyEvents that Android delivers to this accessibility service. Some firmware may consume IR commands internally; if a button produces no entry, that is not proof the IR receiver failed. Such cases require ADB/system-level event inspection. The tool does not read raw IR waveforms or decode the IR protocol.
 
 ## Current behavior
 - Android Accessibility Magnification is used as the image engine.
@@ -24,7 +39,7 @@ Gecko Magnifier is an Android accessibility-based screen magnifier prototype for
 This version still uses Android's native fullscreen magnification. It does **not** implement an independent circular or rectangular lens window. This must be treated as a separate rendering feature and validated on the target Geckotouch firmware.
 
 ## Build
-GitHub Actions: Actions → Build Gecko Magnifier APK → Run workflow. Download `GeckoMagnifier-0.2.2-debug` from Artifacts.
+GitHub Actions: Actions → Build Gecko Magnifier APK → Run workflow. Download `GeckoMagnifier-0.2.3-debug` from Artifacts.
 
 Local build requirements: JDK 17, Android SDK Platform 35, Android Build Tools 35.0.0, Gradle 8.9.
 
