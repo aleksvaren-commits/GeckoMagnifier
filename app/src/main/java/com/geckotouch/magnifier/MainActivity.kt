@@ -22,6 +22,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.geckotouch.magnifier.capture.ScreenCaptureService
+import com.geckotouch.magnifier.nativezoom.NativeMagnificationService
+import android.accessibilityservice.AccessibilityService
+import android.content.pm.PackageManager
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -57,8 +60,8 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(18), dp(22), dp(18))
             elevation = dp(3).toFloat()
         }
-        hero.addView(text("GECKO MAGNIFIER 0.3.1", 27, GREEN_DARK, true))
-        hero.addView(text("Capture Prototype · Amlogic A311D2 · Android 14", 16, MUTED, false).apply { setPadding(0, dp(6), 0, 0) })
+        hero.addView(text("GECKO MAGNIFIER 0.4.0", 27, GREEN_DARK, true))
+        hero.addView(text("Native Magnification Prototype · Amlogic A311D2 · Android 14", 16, MUTED, false).apply { setPadding(0, dp(6), 0, 0) })
         hero.addView(text("RAM 8 ГБ · накопитель 128 ГБ · целевой экран 4K UHD", 14, MUTED, false).apply { setPadding(0, dp(4), 0, 0) })
         root.addView(hero, matchWrap().apply { bottomMargin = dp(12) })
 
@@ -86,6 +89,44 @@ class MainActivity : Activity() {
         overlayStatus = text("Разрешение: ${if (Settings.canDrawOverlays(this)) "выдано" else "не выдано"}", 15, DARK, true).apply { setPadding(0, dp(10), 0, 0) }
         overlayCard.addView(overlayStatus)
         root.addView(overlayCard, matchWrap().apply { bottomMargin = dp(12) })
+
+        val nativeCard = card()
+        nativeCard.addView(text("ТЕСТ 3 · NATIVE ANDROID MAGNIFICATION", 14, GREEN_DARK, true))
+        nativeCard.addView(text("Эксперимент без MediaProjection и без плавающего окна. Android сам увеличивает экран на уровне системы. Требуется включить службу Gecko Magnifier в специальных возможностях. Сначала проверяем полноэкранный режим, затем оконный, если прошивка его поддерживает.", 15, DARK, false).apply { setPadding(0, dp(6), 0, dp(10)) })
+        nativeCard.addView(actionButton("ОТКРЫТЬ НАСТРОЙКИ СПЕЦИАЛЬНЫХ ВОЗМОЖНОСТЕЙ") {
+            try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            catch (t: Throwable) { status.text = "Не удалось открыть настройки: ${t.message}" }
+        })
+        nativeCard.addView(actionButton("ВКЛЮЧИТЬ СИСТЕМНОЕ УВЕЛИЧЕНИЕ 2×", secondary = true) {
+            val service = NativeMagnificationService.instance
+            status.text = when {
+                service == null -> "Служба не подключена. Включите Gecko Magnifier в специальных возможностях и вернитесь сюда."
+                service.enableFullscreen(2f) -> "Системное полноэкранное увеличение включено (2×)."
+                else -> "Android не принял конфигурацию увеличения."
+            }
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(7) })
+        nativeCard.addView(actionButton("ОКОННАЯ ЛУПА 2× (ЕСЛИ ПОДДЕРЖИВАЕТСЯ)", secondary = true) {
+            val supported = packageManager.hasSystemFeature(PackageManager.FEATURE_WINDOW_MAGNIFICATION)
+            val service = NativeMagnificationService.instance
+            status.text = when {
+                !supported -> "Прошивка не объявляет FEATURE_WINDOW_MAGNIFICATION. Оконный режим недоступен через публичный API."
+                service == null -> "Сначала включите службу Gecko Magnifier в специальных возможностях."
+                service.enableWindow(2f) -> "Системная оконная лупа включена."
+                else -> "Не удалось включить оконную лупу."
+            }
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(7) })
+        nativeCard.addView(actionButton("УВЕЛИЧИТЬ / УМЕНЬШИТЬ", secondary = true) {
+            val service = NativeMagnificationService.instance
+            val current = service?.magnificationController?.magnificationConfig?.scale ?: 2f
+            val next = if (current >= 5f) 2f else current + 0.5f
+            status.text = if (service?.setZoom(next) == true) "Системный масштаб: ${next}×" else "Служба не подключена или API недоступен."
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(7) })
+        nativeCard.addView(actionButton("ВЫКЛЮЧИТЬ СИСТЕМНОЕ УВЕЛИЧЕНИЕ", secondary = true) {
+            status.text = if (NativeMagnificationService.instance?.disableMagnification() == true) "Системное увеличение выключено." else "Служба не подключена."
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(7) })
+        val windowFeature = packageManager.hasSystemFeature(PackageManager.FEATURE_WINDOW_MAGNIFICATION)
+        nativeCard.addView(text("Поддержка оконной лупы в прошивке: ${if (windowFeature) "объявлена" else "не обнаружена"}", 14, MUTED, true).apply { setPadding(0, dp(9), 0, 0) })
+        root.addView(nativeCard, matchWrap().apply { bottomMargin = dp(12) })
 
         val limits = card()
         limits.addView(text("ВАЖНО", 13, GREEN_DARK, true))
