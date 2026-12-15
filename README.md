@@ -1,3 +1,9 @@
+# Gecko Magnifier 0.3.2 — Capture Feedback Fix
+
+This build tests a capture-feedback workaround for the floating lens. The lens overlay is no longer marked `FLAG_SECURE` (which caused Android to replace its entire rectangular window region with black pixels in MediaProjection output). Instead, the service drops a frame captured while the lens is visible, hides the lens window, renders the next capture frame while the window is hidden, and then shows the lens again.
+
+**Device validation required:** this is a timing-based workaround. Depending on the panel compositor and capture cadence, the lens may flicker or the next frame may still contain stale overlay pixels. Test on the Geckotouch SL 14 before treating it as fixed. It is not yet a zero-copy GPU implementation.
+
 # Gecko Magnifier 0.3.1 — Floating Lens Prototype
 
 **Target:** Geckotouch SL 14 series, Android 14, landscape / 4K display  

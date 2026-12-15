@@ -42,6 +42,9 @@ class ScreenCaptureService : Service() {
     private var frameCount = 0L
     private var lastBroadcastAt = 0L
     private var lastRenderedAt = 0L
+    // A frame captured while the lens window is visible contains the overlay itself.
+    // Drop that frame, hide the overlay, then render the next clean frame.
+    private var waitingForCleanFrame = false
     private var screenWidth = 0
     private var screenHeight = 0
     private var densityDpi = 0
@@ -120,8 +123,7 @@ class ScreenCaptureService : Service() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val params = WindowManager.LayoutParams(lensSidePx, lensSidePx,
             if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
             x = (screenWidth * 0.62f).toInt().coerceAtLeast(0)
@@ -140,10 +142,21 @@ class ScreenCaptureService : Service() {
         image.use { frame ->
             frameCount++
             val now = android.os.SystemClock.elapsedRealtime()
-            // Baseline renderer is capped at 12.5 fps to bound CPU and memory bandwidth on the panel.
-            if (now - lastRenderedAt >= 80L) {
-                lastRenderedAt = now
-                try { renderLensFrame(frame) } catch (t: Throwable) { Log.e(TAG, "Frame render failed", t) }
+            val activeLens = lens
+            if (activeLens != null && !waitingForCleanFrame) {
+                // This image was composed while the overlay was visible. Never feed it
+                // back into the magnifier: hide the window and wait for a fresh frame.
+                waitingForCleanFrame = true
+                activeLens.setCaptureVisible(false)
+            } else if (activeLens != null && waitingForCleanFrame) {
+                // The overlay has been absent for one full capture interval; this frame
+                // contains the underlying screen. Render it, then show the lens again.
+                waitingForCleanFrame = false
+                if (now - lastRenderedAt >= 80L) {
+                    lastRenderedAt = now
+                    try { renderLensFrame(frame) } catch (t: Throwable) { Log.e(TAG, "Frame render failed", t) }
+                }
+                activeLens.setCaptureVisible(true)
             }
             if (now - lastBroadcastAt >= 1000L) {
                 lastBroadcastAt = now
@@ -187,7 +200,7 @@ class ScreenCaptureService : Service() {
         try { virtualDisplay?.release() } catch (_: Throwable) {}; virtualDisplay = null
         try { imageReader?.setOnImageAvailableListener(null, null); imageReader?.close() } catch (_: Throwable) {}; imageReader = null
         try { lens?.let { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) } } catch (_: Throwable) {}
-        lens = null; lensParams = null
+        lens = null; lensParams = null; waitingForCleanFrame = false
         frameBitmap?.let { if (!it.isRecycled) it.recycle() }; frameBitmap = null; framePixels = null
         val active = projection; projection = null
         try { active?.stop() } catch (_: Throwable) {}
