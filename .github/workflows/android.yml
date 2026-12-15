@@ -1,4 +1,4 @@
-name: Build Gecko Magnifier APK
+name: Build Gecko Magnifier 0.3.1 APK
 
 on:
   workflow_dispatch:
@@ -41,7 +41,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GeckoMagnifier-0.3.0-capture-prototype
+          name: GeckoMagnifier-0.3.1-floating-lens-prototype
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

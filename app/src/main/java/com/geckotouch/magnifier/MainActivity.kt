@@ -57,20 +57,22 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(18), dp(22), dp(18))
             elevation = dp(3).toFloat()
         }
-        hero.addView(text("GECKO MAGNIFIER 0.3.0", 27, GREEN_DARK, true))
+        hero.addView(text("GECKO MAGNIFIER 0.3.1", 27, GREEN_DARK, true))
         hero.addView(text("Capture Prototype · Amlogic A311D2 · Android 14", 16, MUTED, false).apply { setPadding(0, dp(6), 0, 0) })
         hero.addView(text("RAM 8 ГБ · накопитель 128 ГБ · целевой экран 4K UHD", 14, MUTED, false).apply { setPadding(0, dp(4), 0, 0) })
         root.addView(hero, matchWrap().apply { bottomMargin = dp(12) })
 
         val note = card()
         note.addView(text("ЦЕЛЬ ЭТОЙ ВЕРСИИ", 13, GREEN_DARK, true))
-        note.addView(text("Проверить два независимых механизма Android: захват экрана через MediaProjection и отображение плавающего окна через SYSTEM_ALERT_WINDOW. Accessibility Service в этой версии не используется.", 16, DARK, false).apply { setPadding(0, dp(7), 0, 0) })
+        note.addView(text("Проверить настоящую плавающую экранную лупу: MediaProjection захватывает изображение, а отдельное Overlay-окно показывает увеличенную область. Accessibility Service не используется.", 16, DARK, false).apply { setPadding(0, dp(7), 0, 0) })
         root.addView(note, matchWrap().apply { bottomMargin = dp(12) })
 
         val captureCard = card()
         captureCard.addView(text("ТЕСТ 1 · MEDIA PROJECTION", 14, GREEN_DARK, true))
-        captureCard.addView(text("Запрашивает системное согласие на захват экрана, запускает сервис и проверяет, поступают ли кадры.", 15, DARK, false).apply { setPadding(0, dp(6), 0, dp(10)) })
+        captureCard.addView(text("Запрашивает системное согласие, запускает захват и выводит поверх любых обычных приложений круглую линзу. Нажмите на линзу, чтобы переключить её в прямоугольную; перетаскивайте линзу пальцем.", 15, DARK, false).apply { setPadding(0, dp(6), 0, dp(10)) })
         captureCard.addView(actionButton("ЗАПРОСИТЬ ЗАХВАТ ЭКРАНА") { requestScreenCapture() })
+        captureCard.addView(actionButton("УВЕЛИЧИТЬ  +0,5×", secondary = true) { sendLensCommand(ScreenCaptureService.ACTION_ZOOM_IN) }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(7) })
+        captureCard.addView(actionButton("УМЕНЬШИТЬ  −0,5×", secondary = true) { sendLensCommand(ScreenCaptureService.ACTION_ZOOM_OUT) }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(7) })
         captureCard.addView(actionButton("ОСТАНОВИТЬ ЗАХВАТ", secondary = true) { stopCapture() }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(7) })
         status = text("Захват ещё не запускался", 15, DARK, true).apply { setPadding(0, dp(10), 0, 0) }
         captureCard.addView(status)
@@ -87,7 +89,7 @@ class MainActivity : Activity() {
 
         val limits = card()
         limits.addView(text("ВАЖНО", 13, GREEN_DARK, true))
-        limits.addView(text("Это инженерный тест, не готовая лупа. На этом этапе кадры только считываются и подсчитываются — изображение ещё не увеличивается. Системные защищённые окна и DRM могут быть недоступны для захвата. Разрешение MediaProjection нужно подтверждать для каждой новой сессии.", 14, MUTED, false).apply { setPadding(0, dp(6), 0, 0) })
+        limits.addView(text("Это прототип реальной линзы. Рендеринг пока выполняется через CPU и ограничен примерно 12,5 обновлениями/с; это не финальная GPU-версия. Защищённые окна и DRM могут быть недоступны. MediaProjection нужно подтверждать для каждой новой сессии. Проверяйте, не попадает ли сама линза повторно в захват.", 14, MUTED, false).apply { setPadding(0, dp(6), 0, 0) })
         root.addView(limits, matchWrap())
 
         scroll.addView(root)
@@ -137,6 +139,10 @@ class MainActivity : Activity() {
                 status.text = "Согласие на захват не предоставлено"
             }
         }
+    }
+
+    private fun sendLensCommand(action: String) {
+        startService(Intent(this, ScreenCaptureService::class.java).setAction(action))
     }
 
     private fun requestScreenCapture() {
