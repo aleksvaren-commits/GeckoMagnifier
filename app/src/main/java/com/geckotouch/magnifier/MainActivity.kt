@@ -1,113 +1,238 @@
 package com.geckotouch.magnifier
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.widget.ImageView
+import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import com.geckotouch.magnifier.capture.ScreenCaptureService
 
 class MainActivity : Activity() {
-    private var serviceStatus: TextView? = null
+    private lateinit var status: TextView
+    private lateinit var overlayStatus: TextView
+    private var overlayView: View? = null
+    private var receiverRegistered = false
+
+    private val statusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ScreenCaptureService.ACTION_STATUS) return
+            status.text = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS) ?: "Нет данных"
+            status.setTextColor(if (intent.getBooleanExtra(ScreenCaptureService.EXTRA_RUNNING, false)) GREEN_DARK else DARK)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        window.statusBarColor = Color.rgb(238, 244, 220)
-        window.navigationBarColor = Color.rgb(238, 244, 220)
+        window.statusBarColor = CREAM
+        window.navigationBarColor = CREAM
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(CREAM)
-            isFillViewport = true
-        }
+        val scroll = ScrollView(this).apply { setBackgroundColor(CREAM); isFillViewport = true }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(18), dp(28), dp(18))
+            setPadding(dp(28), dp(18), dp(28), dp(22))
         }
+
         val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = rounded(WHITE, 26)
-            setPadding(dp(18), dp(12), dp(22), dp(12))
+            orientation = LinearLayout.VERTICAL
+            background = rounded(WHITE, 22)
+            setPadding(dp(22), dp(18), dp(22), dp(18))
             elevation = dp(3).toFloat()
         }
-        val mascot = ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-        hero.addView(mascot, LinearLayout.LayoutParams(dp(116), dp(116)))
-        val heroText = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), 0, 0, 0)
-        }
-        heroText.addView(text("GECKO MAGNIFIER", 30, DARK_GREEN, true))
-        heroText.addView(text("Экранная лупа для интерактивных панелей", 17, MUTED, false).apply { setPadding(0, dp(4), 0, 0) })
-        hero.addView(heroText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(hero, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        hero.addView(text("GECKO MAGNIFIER 0.3.0", 27, GREEN_DARK, true))
+        hero.addView(text("Capture Prototype · Amlogic A311D2 · Android 14", 16, MUTED, false).apply { setPadding(0, dp(6), 0, 0) })
+        hero.addView(text("RAM 8 ГБ · накопитель 128 ГБ · целевой экран 4K UHD", 14, MUTED, false).apply { setPadding(0, dp(4), 0, 0) })
+        root.addView(hero, matchWrap().apply { bottomMargin = dp(12) })
 
-        val statusCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(PALE_GREEN, 20)
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-        }
-        statusCard.addView(text("СОСТОЯНИЕ СЛУЖБЫ", 13, DARK_GREEN, true))
-        serviceStatus = text("Проверяем доступность…", 19, DARK, true).apply { setPadding(0, dp(5), 0, 0) }
-        statusCard.addView(serviceStatus)
-        val statusParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        statusParams.topMargin = dp(14)
-        root.addView(statusCard, statusParams)
+        val note = card()
+        note.addView(text("ЦЕЛЬ ЭТОЙ ВЕРСИИ", 13, GREEN_DARK, true))
+        note.addView(text("Проверить два независимых механизма Android: захват экрана через MediaProjection и отображение плавающего окна через SYSTEM_ALERT_WINDOW. Accessibility Service в этой версии не используется.", 16, DARK, false).apply { setPadding(0, dp(7), 0, 0) })
+        root.addView(note, matchWrap().apply { bottomMargin = dp(12) })
 
-        val instruction = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(WHITE, 20)
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-        }
-        instruction.addView(text("БЫСТРЫЙ ЗАПУСК", 13, DARK_GREEN, true))
-        instruction.addView(text("1. Включите службу Gecko Magnifier в специальных возможностях Android.\n2. Вернитесь на рабочий стол — появится плавающий маскот-детектив.\n3. Нажмите на маскота, чтобы открыть панель управления, и включите увеличение.", 16, DARK, false).apply { setPadding(0, dp(8), 0, 0) })
-        val instructionParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        instructionParams.topMargin = dp(12)
-        root.addView(instruction, instructionParams)
+        val captureCard = card()
+        captureCard.addView(text("ТЕСТ 1 · MEDIA PROJECTION", 14, GREEN_DARK, true))
+        captureCard.addView(text("Запрашивает системное согласие на захват экрана, запускает сервис и проверяет, поступают ли кадры.", 15, DARK, false).apply { setPadding(0, dp(6), 0, dp(10)) })
+        captureCard.addView(actionButton("ЗАПРОСИТЬ ЗАХВАТ ЭКРАНА") { requestScreenCapture() })
+        captureCard.addView(actionButton("ОСТАНОВИТЬ ЗАХВАТ", secondary = true) { stopCapture() }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(7) })
+        status = text("Захват ещё не запускался", 15, DARK, true).apply { setPadding(0, dp(10), 0, 0) }
+        captureCard.addView(status)
+        root.addView(captureCard, matchWrap().apply { bottomMargin = dp(12) })
 
-        val enable = text("ОТКРЫТЬ НАСТРОЙКИ ДОСТУПНОСТИ", 16, Color.BLACK, true).apply {
-            gravity = Gravity.CENTER
-            background = rounded(LIME, 16)
-            setPadding(dp(20), dp(15), dp(20), dp(15))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        }
-        val enableParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        enableParams.topMargin = dp(12)
-        root.addView(enable, enableParams)
-        root.addView(text("Управление: сенсорный экран · USB HID-пульт · Android KeyEvent", 13, MUTED, false).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
-        })
+        val overlayCard = card()
+        overlayCard.addView(text("ТЕСТ 2 · OVERLAY WINDOW", 14, GREEN_DARK, true))
+        overlayCard.addView(text("Проверяет разрешение на отображение поверх других приложений. После выдачи разрешения можно показать тестовый плавающий индикатор.", 15, DARK, false).apply { setPadding(0, dp(6), 0, dp(10)) })
+        overlayCard.addView(actionButton("ОТКРЫТЬ НАСТРОЙКУ OVERLAY") { requestOverlayPermission() })
+        overlayCard.addView(actionButton("ПОКАЗАТЬ / СКРЫТЬ ТЕСТОВОЕ ОКНО", secondary = true) { toggleOverlayTest() }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(7) })
+        overlayStatus = text("Разрешение: ${if (Settings.canDrawOverlays(this)) "выдано" else "не выдано"}", 15, DARK, true).apply { setPadding(0, dp(10), 0, 0) }
+        overlayCard.addView(overlayStatus)
+        root.addView(overlayCard, matchWrap().apply { bottomMargin = dp(12) })
+
+        val limits = card()
+        limits.addView(text("ВАЖНО", 13, GREEN_DARK, true))
+        limits.addView(text("Это инженерный тест, не готовая лупа. На этом этапе кадры только считываются и подсчитываются — изображение ещё не увеличивается. Системные защищённые окна и DRM могут быть недоступны для захвата. Разрешение MediaProjection нужно подтверждать для каждой новой сессии.", 14, MUTED, false).apply { setPadding(0, dp(6), 0, 0) })
+        root.addView(limits, matchWrap())
+
         scroll.addView(root)
         setContentView(scroll)
+        refreshStatus()
     }
 
     override fun onResume() {
         super.onResume()
-        updateServiceStatus()
+        refreshStatus()
+        if (!receiverRegistered) {
+            val filter = IntentFilter(ScreenCaptureService.ACTION_STATUS)
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(statusReceiver, filter, RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(statusReceiver, filter)
+            }
+            receiverRegistered = true
+        }
     }
 
-    private fun updateServiceStatus() {
-        val expected = ComponentName(this, MagnifierAccessibilityService::class.java).flattenToString()
-        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            ?.split(':')?.any { it.equals(expected, ignoreCase = true) } == true
-        serviceStatus?.text = if (enabled) "Служба включена · можно пользоваться лупой" else "Служба выключена · нажмите кнопку ниже"
-        serviceStatus?.setTextColor(if (enabled) DARK_GREEN else DARK)
+    override fun onPause() {
+        if (receiverRegistered) {
+            unregisterReceiver(statusReceiver)
+            receiverRegistered = false
+        }
+        super.onPause()
+    }
+
+    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CAPTURE) {
+            if (resultCode == RESULT_OK && data != null) {
+                val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                    putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                    putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+                }
+                try {
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+                    status.text = "Запрос передан службе. Ожидаем первые кадры…"
+                } catch (t: Throwable) {
+                    status.text = "Не удалось запустить сервис: ${t.javaClass.simpleName}: ${t.message}"
+                }
+            } else {
+                status.text = "Согласие на захват не предоставлено"
+            }
+        }
+    }
+
+    private fun requestScreenCapture() {
+        try {
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
+        } catch (t: Throwable) {
+            status.text = "Не удалось открыть MediaProjection: ${t.javaClass.simpleName}: ${t.message}"
+        }
+    }
+
+    private fun stopCapture() {
+        startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+        status.text = "Отправлена команда остановки"
+    }
+
+    private fun requestOverlayPermission() {
+        if (Settings.canDrawOverlays(this)) {
+            overlayStatus.text = "Разрешение уже выдано"
+            return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (t: Throwable) {
+            overlayStatus.text = "Не удалось открыть разрешения: ${t.javaClass.simpleName}: ${t.message}"
+        }
+    }
+
+    private fun toggleOverlayTest() {
+        if (overlayView != null) {
+            try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(overlayView) } catch (_: Throwable) {}
+            overlayView = null
+            overlayStatus.text = "Тестовое окно скрыто"
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            overlayStatus.text = "Сначала выдайте разрешение Overlay"
+            return
+        }
+        try {
+            val badge = TextView(this).apply {
+                text = "GECKO · OVERLAY TEST"
+                textSize = 16f
+                setTextColor(Color.BLACK)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(dp(18), dp(12), dp(18), dp(12))
+                background = rounded(LIME, 18)
+                elevation = dp(8).toFloat()
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.END; x = dp(24); y = dp(80) }
+            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(badge, params)
+            overlayView = badge
+            overlayStatus.text = "Тестовое окно отображается поверх приложения"
+        } catch (t: Throwable) {
+            overlayStatus.text = "Ошибка Overlay: ${t.javaClass.simpleName}: ${t.message}"
+        }
+    }
+
+    private fun refreshStatus() {
+        val prefs = getSharedPreferences(ScreenCaptureService.PREFS, MODE_PRIVATE)
+        status.text = prefs.getString(ScreenCaptureService.KEY_STATUS, "Захват ещё не запускался")
+        overlayStatus.text = "Разрешение: ${if (Settings.canDrawOverlays(this)) "выдано" else "не выдано"}"
+    }
+
+    override fun onDestroy() {
+        overlayView?.let { try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) } catch (_: Throwable) {} }
+        overlayView = null
+        super.onDestroy()
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(WHITE, 18)
+        setPadding(dp(18), dp(14), dp(18), dp(14))
+        elevation = dp(1).toFloat()
+    }
+
+    private fun actionButton(label: String, secondary: Boolean = false, action: () -> Unit) = TextView(this).apply {
+        text = label
+        textSize = 15f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(if (secondary) GREEN_DARK else Color.BLACK)
+        background = rounded(if (secondary) PALE_GREEN else LIME, 14)
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { action() }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
     }
 
     private fun text(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
@@ -122,11 +247,13 @@ class MainActivity : Activity() {
         cornerRadius = dp(radius).toFloat()
     }
 
+    private fun matchWrap() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val REQUEST_CAPTURE = 4103
         private const val DARK = 0xFF24321D.toInt()
-        private const val DARK_GREEN = 0xFF245A18.toInt()
+        private const val GREEN_DARK = 0xFF245A18.toInt()
         private const val MUTED = 0xFF65705C.toInt()
         private const val LIME = 0xFF60D812.toInt()
         private const val PALE_GREEN = 0xFFEAF5D5.toInt()

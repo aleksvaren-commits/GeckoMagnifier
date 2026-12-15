@@ -1,61 +1,78 @@
-# Gecko Magnifier 0.2.3
+# Gecko Magnifier 0.3.0 — Capture Prototype
 
-Gecko Magnifier is an Android accessibility-based screen magnifier prototype for Geckotouch interactive displays.
+**Target device:** Geckotouch SL 14 series, Android 14, landscape, 3840×2160 @ 60 Hz  
+**Reported hardware:** CVTE 311D2 / Amlogic A311D2, 8 GB RAM, 128 GB storage  
+**Application ID:** `com.geckotouch.magnifier.capturetest` (separate install; keeps 0.2.3 installed)  
+**Version:** 0.3.0 (versionCode 8)
 
-## What's new in 0.2.3
-- Added an in-app remote diagnostics panel to the floating control card.
-- Logs Android KeyEvents delivered to the accessibility service: key name/code, scan code, DOWN/UP action, device ID, repeat count and input source.
-- Added clear and copy-to-clipboard controls for the diagnostic log.
-- The diagnostic panel is optional and hidden until opened.
+## Purpose
 
-## What's new in 0.2.2
-- Fixed overlay panel width to 352dp so Russian labels no longer wrap into narrow columns.
-- Increased button heights and typography for readability.
-- The floating mascot is hidden while the control panel is expanded; a close control collapses the panel.
-- The panel and mascot are mutually exclusive, eliminating duplicate floating controls.
-- New Gecko detective launcher icon, matching the approved mascot direction.
-- Refreshed landscape start screen with cream / pale-green surfaces, stronger typography and clearer service status.
-- Redesigned floating control panel: compact footprint, larger readable labels, distinct primary zoom action, +/- scale controls and reset.
-- Keeps the Android native fullscreen accessibility magnification engine from 0.1.2.
-- GitHub Actions artifact is named `GeckoMagnifier-0.2.3-debug`.
+This is a separate engineering prototype that tests two Android capabilities without using an Accessibility Service:
 
-## Remote diagnostics
-1. Enable the Gecko Magnifier accessibility service.
-2. Open the floating detective-gecko panel.
-3. Tap “ДИАГНОСТИКА ПУЛЬТА”.
-4. Press buttons on the IR remote. Newest events appear first.
-5. Use “КОПИРОВАТЬ” to copy the log and share it for analysis, or “ОЧИСТИТЬ” to reset the list.
+1. Screen capture through `MediaProjection` and a `mediaProjection` Foreground Service.
+2. A floating test window through `SYSTEM_ALERT_WINDOW` / `TYPE_APPLICATION_OVERLAY`.
 
-The diagnostic view can only show KeyEvents that Android delivers to this accessibility service. Some firmware may consume IR commands internally; if a button produces no entry, that is not proof the IR receiver failed. Such cases require ADB/system-level event inspection. The tool does not read raw IR waveforms or decode the IR protocol.
+The previous 0.2.3 source is retained separately. This prototype does not declare or start the old Accessibility Service.
 
-## Current behavior
-- Android Accessibility Magnification is used as the image engine.
-- The floating detective-gecko icon opens the control panel directly.
-- Zoom range: 2.0x–5.0x in 0.5x steps.
-- D-pad arrows move the magnification center.
-- Enter / OK toggles zoom; Plus / Minus changes scale; Back / Escape resets.
+## What is implemented
 
-## Important limitation
-This version still uses Android's native fullscreen magnification. It does **not** implement an independent circular or rectangular lens window. This must be treated as a separate rendering feature and validated on the target Geckotouch firmware.
+- A test screen identifying the target device configuration.
+- A button that requests Android's system MediaProjection consent dialog.
+- A Foreground Service with `foregroundServiceType="mediaProjection"`.
+- A `VirtualDisplay` at the current physical display dimensions.
+- An `ImageReader` (`RGBA_8888`) that acquires and closes incoming frames and reports the received frame count approximately once per second.
+- A stop-capture action.
+- A button to open the special overlay permission screen.
+- A small test overlay window, shown only after `Settings.canDrawOverlays()` returns true.
+- Status persistence in SharedPreferences and status broadcasts to the Activity.
+
+## What is NOT implemented yet
+
+- No magnifier lens or zoom shader.
+- No circle/rectangle switching.
+- No GPU/OpenGL rendering pipeline.
+- No mascot/control panel overlay beyond the small diagnostic overlay.
+- No global IR remote handling.
+- No guarantee that protected/DRM surfaces, secure windows, lock screen or all system surfaces can be captured.
+- No exclusion of the diagnostic overlay from MediaProjection capture yet.
+
+The current milestone is deliberately limited to proving that MediaProjection can start and deliver frames on the Geckotouch firmware, and whether overlay permission can be granted and used.
+
+## Device test procedure
+
+1. Build the `debug` APK with GitHub Actions artifact `GeckoMagnifier-0.3.0-capture-prototype`.
+2. Install it on the Geckotouch SL 14 panel.
+3. Open Gecko Magnifier 0.3.0.
+4. Tap **REQUEST SCREEN CAPTURE** (Russian UI: **ЗАПРОСИТЬ ЗАХВАТ ЭКРАНА**).
+5. Approve the Android screen-capture prompt. If Android shows a whole-screen sharing choice, select the whole screen and confirm.
+6. Return to the app. Wait up to 5 seconds.
+7. Record the status text. Success is indicated by a message containing the display dimensions and a growing frame count.
+8. Tap **STOP CAPTURE**.
+9. Tap **OPEN OVERLAY SETTINGS**. If the Settings app crashes, record that separately; do not repeatedly retry.
+10. If the permission page opens, grant display-over-other-apps permission, return to Gecko Magnifier and tap **SHOW / HIDE TEST OVERLAY**.
+11. Verify whether the green test badge appears above the app.
+12. Send screenshots of the MediaProjection prompt, final capture status, overlay permission result and overlay test.
+
+## Important Android 14 constraints
+
+- Each new MediaProjection session requires fresh user consent.
+- The consent result is used to create one MediaProjection session and one VirtualDisplay in this prototype.
+- The service runs as a foreground service with the `mediaProjection` type and the corresponding Android 14 permission.
+- Screen capture is stopped when Android stops the projection or the user taps Stop.
+- `SYSTEM_ALERT_WINDOW` is a separate special access. It is not replaced by MediaProjection consent.
 
 ## Build
-GitHub Actions: Actions → Build Gecko Magnifier APK → Run workflow. Download `GeckoMagnifier-0.2.3-debug` from Artifacts.
 
-Local build requirements: JDK 17, Android SDK Platform 35, Android Build Tools 35.0.0, Gradle 8.9.
+Open in Android Studio with JDK 17 and Android SDK Platform 35, or use the included GitHub Actions workflow. The local execution environment used to prepare this archive does not have Android SDK/Gradle available, so Kotlin/Gradle compilation has not been run here. XML parsing and ZIP integrity are checked before delivery; GitHub Actions must confirm compilation.
 
-## Validation on emulator / panel
-1. Install the debug APK.
-2. Open Gecko Magnifier and use the accessibility settings button.
-3. Enable Gecko Magnifier under Android Accessibility settings.
-4. Return to the home screen and open the floating detective-gecko panel.
-5. Test zoom, scale changes, reset, app switching and key events.
-6. On target hardware, additionally test HDMI / wireless casting, touch, USB HID remote, 4K rendering, latency and thermal behavior.
+## Next milestone after device validation
 
-## Brand direction
-Uses the Geckotouch palette: SGBUS Green `#60D812`, Office Green `#067D06`, Outer Space `#474747`, White `#FFFFFF`. The approved detective-gecko artwork is used for launcher branding.
+If capture and overlay both work:
 
+1. Add an OpenGL ES 3.0 rendering surface.
+2. Sample a crop around the selected screen coordinate.
+3. Implement circle and rectangle fragment-shader masks.
+4. Add zoom 2.0×–5.0× and move/resize controls.
+5. Measure FPS, latency, memory bandwidth and thermal load on the actual panel.
 
-## 0.2.1 UI update
-- The floating detective gecko icon is now the only entry point to the controls.
-- Tapping the gecko opens/closes the control panel directly.
-- Removed the secondary green G button and duplicate mascot from the expanded panel header.
+If MediaProjection works but overlay permission fails, ask Geckotouch firmware engineering to investigate the Settings special-access screen or provide an OEM overlay privilege. If MediaProjection itself fails, collect `logcat` or OEM diagnostics before proceeding to GPU work.
