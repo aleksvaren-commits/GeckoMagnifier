@@ -41,7 +41,7 @@ class NativeMagnificationService : AccessibilityService() {
     }
 
     fun toggleMagnification(): Boolean {
-        val active = magnificationController.magnificationConfig?.activated == true
+        val active = magnificationController.magnificationConfig?.isActivated == true
         return if (active) disableMagnification() else enableFullscreen(currentScale)
     }
 
@@ -50,7 +50,7 @@ class NativeMagnificationService : AccessibilityService() {
         val next = ((current?.scale ?: currentScale) + delta).coerceIn(1f, 5f)
         if (next <= 1f) return disableMagnification()
         currentScale = next
-        return if (current?.activated == true) setZoom(next) else enableFullscreen(next)
+        return if (current?.isActivated == true) setZoom(next) else enableFullscreen(next)
     }
 
     fun moveBy(dx: Float, dy: Float): Boolean {

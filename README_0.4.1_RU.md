@@ -1,10 +1,10 @@
-# Gecko Magnifier 0.4.1 — Remote Screen Zoom
+# Gecko Magnifier 0.4.2 — Remote Screen Zoom
 
 Цель сборки: проверить системное полноэкранное увеличение Android без MediaProjection и Overlay и управлять им с ИК-пульта.
 
 ## Сборка
 
-GitHub Actions → Build Gecko Magnifier 0.4.1 APK → Run workflow. APK будет в artifact `GeckoMagnifier-0.4.1-remote-screen-zoom`.
+GitHub Actions → Build Gecko Magnifier 0.4.2 APK → Run workflow. APK будет в artifact `GeckoMagnifier-0.4.2-remote-screen-zoom`.
 
 ## Первый тест на Android Studio Emulator
 
