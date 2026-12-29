@@ -17,34 +17,31 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
 import android.view.WindowManager
 import kotlin.math.max
-import kotlin.math.min
 
-/** MediaProjection -> sampled crop -> floating circular/rectangular magnifier.
- * This 0.3.1 milestone intentionally uses a bounded CPU RGBA sampling path as a
- * compatibility baseline. It is not yet the final GLES zero-copy renderer.
+/**
+ * MediaProjection -> bounded CPU crop -> secure floating lens.
+ * Frame acquisition and pixel conversion run away from the UI thread.
  */
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var lens: LensOverlay? = null
-    private var lensParams: WindowManager.LayoutParams? = null
     private var frameBitmap: Bitmap? = null
     private var framePixels: IntArray? = null
     private var frameCount = 0L
     private var lastBroadcastAt = 0L
     private var lastRenderedAt = 0L
-    // A frame captured while the lens window is visible contains the overlay itself.
-    // Drop that frame, hide the overlay, then render the next clean frame.
-    private var waitingForCleanFrame = false
     private var screenWidth = 0
     private var screenHeight = 0
     private var densityDpi = 0
@@ -54,6 +51,8 @@ class ScreenCaptureService : Service() {
     private val lensWidthPx by lazy { (420f * resources.displayMetrics.density).toInt().coerceAtLeast(320) }
     private val lensHeightPx by lazy { (236f * resources.displayMetrics.density).toInt().coerceAtLeast(180) }
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var frameThread: HandlerThread? = null
+    private var frameHandler: Handler? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -102,30 +101,38 @@ class ScreenCaptureService : Service() {
             ?: throw IllegalStateException("Default display not found")
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION") display.getRealMetrics(metrics)
-        screenWidth = metrics.widthPixels; screenHeight = metrics.heightPixels; densityDpi = metrics.densityDpi
+        screenWidth = metrics.widthPixels
+        screenHeight = metrics.heightPixels
+        densityDpi = metrics.densityDpi
+
         createLensOverlay()
+        frameThread = HandlerThread("GeckoMagnifierFrames").also { it.start() }
+        frameHandler = Handler(frameThread!!.looper)
         imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2).also { reader ->
-            reader.setOnImageAvailableListener({ source -> onFrame(source) }, Handler(Looper.getMainLooper()))
+            reader.setOnImageAvailableListener({ source -> onFrame(source) }, frameHandler)
         }
         projection?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 broadcastStatus("Системный захват остановлен", false)
-                stopCapture(); stopSelf()
+                stopCapture()
+                stopSelf()
             }
         }, mainHandler)
         virtualDisplay = projection?.createVirtualDisplay("GeckoMagnifierCapture", screenWidth, screenHeight, densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader!!.surface, null, mainHandler)
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader!!.surface, null, frameHandler)
             ?: throw IllegalStateException("VirtualDisplay was not created")
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_RUNNING, true).apply()
-        broadcastStatus("Лупа запущена: ${screenWidth}×${screenHeight}, ${zoom}×. Нажмите на линзу для смены формы.", true)
+        broadcastStatus("Лупа запущена: ${screenWidth}×${screenHeight}, ${zoom}×", true)
         Log.i(TAG, "Magnifier started ${screenWidth}x${screenHeight} @ $densityDpi dpi")
     }
 
     private fun createLensOverlay() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val secureFlag = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.FLAG_SECURE else 0
         val params = WindowManager.LayoutParams(lensWidthPx, lensHeightPx,
             if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or secureFlag,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
             x = (screenWidth * 0.62f).toInt().coerceAtLeast(0)
@@ -134,31 +141,22 @@ class ScreenCaptureService : Service() {
         val view = LensOverlay(this, wm, params, { rawX, rawY ->
             centerX = (rawX / screenWidth.toFloat()).coerceIn(0f, 1f)
             centerY = (rawY / screenHeight.toFloat()).coerceIn(0f, 1f)
-        }, { circular -> broadcastStatus("Форма линзы: ${if (circular) "круглая" else "прямоугольная"}; увеличение ${zoom}×", true) })
+        }, { circular ->
+            broadcastStatus("Форма линзы: ${if (circular) "круглая" else "прямоугольная"}; увеличение ${zoom}×", true)
+        })
         wm.addView(view, params)
-        lensParams = params; lens = view
+        lens = view
     }
 
+    /** Latest-frame policy: discard stale images, never hide/show the overlay. */
     private fun onFrame(reader: ImageReader) {
         val image = try { reader.acquireLatestImage() } catch (_: IllegalStateException) { null } ?: return
         image.use { frame ->
             frameCount++
-            val now = android.os.SystemClock.elapsedRealtime()
-            val activeLens = lens
-            if (activeLens != null && !waitingForCleanFrame) {
-                // This image was composed while the overlay was visible. Never feed it
-                // back into the magnifier: hide the window and wait for a fresh frame.
-                waitingForCleanFrame = true
-                activeLens.setCaptureVisible(false)
-            } else if (activeLens != null && waitingForCleanFrame) {
-                // The overlay has been absent for one full capture interval; this frame
-                // contains the underlying screen. Render it, then show the lens again.
-                waitingForCleanFrame = false
-                if (now - lastRenderedAt >= 80L) {
-                    lastRenderedAt = now
-                    try { renderLensFrame(frame) } catch (t: Throwable) { Log.e(TAG, "Frame render failed", t) }
-                }
-                activeLens.setCaptureVisible(true)
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastRenderedAt >= 66L) {
+                lastRenderedAt = now
+                try { renderLensFrame(frame) } catch (t: Throwable) { Log.e(TAG, "Frame render failed", t) }
             }
             if (now - lastBroadcastAt >= 1000L) {
                 lastBroadcastAt = now
@@ -172,10 +170,12 @@ class ScreenCaptureService : Service() {
         val buffer = plane.buffer
         val pixelStride = plane.pixelStride
         val rowStride = plane.rowStride
-        val outW = 480; val outH = 270
+        val outW = 480
+        val outH = 270
         val bitmap = frameBitmap?.takeIf { !it.isRecycled && it.width == outW && it.height == outH }
             ?: Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888).also { frameBitmap = it }
-        val pixels = framePixels?.takeIf { it.size == outW * outH } ?: IntArray(outW * outH).also { framePixels = it }
+        val pixels = framePixels?.takeIf { it.size == outW * outH }
+            ?: IntArray(outW * outH).also { framePixels = it }
         val cropW = (screenWidth / zoom).coerceAtLeast(1f)
         val cropH = (screenHeight / zoom).coerceAtLeast(1f)
         val left = (centerX * screenWidth - cropW / 2f).coerceIn(0f, max(0f, screenWidth - cropW))
@@ -195,7 +195,7 @@ class ScreenCaptureService : Service() {
             }
         }
         bitmap.setPixels(pixels, 0, outW, 0, 0, outW, outH)
-        lens?.setFrame(bitmap)
+        lens?.post { lens?.setFrame(bitmap) }
     }
 
     private fun setZoom(value: Float) {
@@ -204,12 +204,20 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture() {
-        try { virtualDisplay?.release() } catch (_: Throwable) {}; virtualDisplay = null
-        try { imageReader?.setOnImageAvailableListener(null, null); imageReader?.close() } catch (_: Throwable) {}; imageReader = null
+        try { virtualDisplay?.release() } catch (_: Throwable) {}
+        virtualDisplay = null
+        try { imageReader?.setOnImageAvailableListener(null, null); imageReader?.close() } catch (_: Throwable) {}
+        imageReader = null
         try { lens?.let { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) } } catch (_: Throwable) {}
-        lens = null; lensParams = null; waitingForCleanFrame = false
-        frameBitmap?.let { if (!it.isRecycled) it.recycle() }; frameBitmap = null; framePixels = null
-        val active = projection; projection = null
+        lens = null
+        frameThread?.quitSafely()
+        frameThread = null
+        frameHandler = null
+        frameBitmap?.let { if (!it.isRecycled) it.recycle() }
+        frameBitmap = null
+        framePixels = null
+        val active = projection
+        projection = null
         try { active?.stop() } catch (_: Throwable) {}
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_RUNNING, false).apply()
         broadcastStatus("Захват и линза остановлены", false)
