@@ -26,7 +26,7 @@ class LensOverlay(
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val bounds = RectF()
     private var frame: Bitmap? = null
-    private var circular = true
+    private var circular = false
     private var downX = 0f
     private var downY = 0f
     private var startX = 0
@@ -40,7 +40,7 @@ class LensOverlay(
         postInvalidateOnAnimation()
     }
 
-    fun toggleShape() { circular = !circular; onShapeChanged(circular); invalidate() }
+    fun toggleShape() { circular = false; invalidate() }
 
     /** Hide/show the complete window around capture frames to keep the overlay out of its own source. */
     fun setCaptureVisible(visible: Boolean) {
@@ -50,8 +50,7 @@ class LensOverlay(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val side = minOf(width, height).toFloat()
-        bounds.set(0f, 0f, side, side)
+        bounds.set(0f, 0f, width.toFloat(), height.toFloat())
         val path = Path().apply {
             if (circular) addOval(bounds, Path.Direction.CW)
             else addRoundRect(bounds, dp(22f), dp(22f), Path.Direction.CW)
@@ -88,7 +87,6 @@ class LensOverlay(
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                if (!moved) toggleShape()
                 performClick()
                 return true
             }
