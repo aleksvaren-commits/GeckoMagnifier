@@ -12,7 +12,7 @@ import android.view.View
 import android.view.WindowManager
 import kotlin.math.max
 
-/** Floating lens surface. It is briefly hidden between capture frames to prevent feedback. */
+/** Floating lens surface. Secure-window exclusion is configured on its WindowManager layout. */
 class LensOverlay(
     context: Context,
     private val windowManager: WindowManager,
@@ -42,10 +42,6 @@ class LensOverlay(
 
     fun toggleShape() { circular = false; invalidate() }
 
-    /** Hide/show the complete window around capture frames to keep the overlay out of its own source. */
-    fun setCaptureVisible(visible: Boolean) {
-        visibility = if (visible) View.VISIBLE else View.INVISIBLE
-    }
     fun isCircular() = circular
 
     override fun onDraw(canvas: Canvas) {
