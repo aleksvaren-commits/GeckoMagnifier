@@ -51,7 +51,8 @@ class ScreenCaptureService : Service() {
     private var zoom = 2.0f
     private var centerX = 0.5f
     private var centerY = 0.5f
-    private val lensSidePx by lazy { (300f * resources.displayMetrics.density).toInt().coerceAtLeast(240) }
+    private val lensWidthPx by lazy { (420f * resources.displayMetrics.density).toInt().coerceAtLeast(320) }
+    private val lensHeightPx by lazy { (236f * resources.displayMetrics.density).toInt().coerceAtLeast(180) }
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -122,7 +123,7 @@ class ScreenCaptureService : Service() {
 
     private fun createLensOverlay() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val params = WindowManager.LayoutParams(lensSidePx, lensSidePx,
+        val params = WindowManager.LayoutParams(lensWidthPx, lensHeightPx,
             if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply {
@@ -171,7 +172,7 @@ class ScreenCaptureService : Service() {
         val buffer = plane.buffer
         val pixelStride = plane.pixelStride
         val rowStride = plane.rowStride
-        val outW = 360; val outH = 360
+        val outW = 480; val outH = 270
         val bitmap = frameBitmap?.takeIf { !it.isRecycled && it.width == outW && it.height == outH }
             ?: Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888).also { frameBitmap = it }
         val pixels = framePixels?.takeIf { it.size == outW * outH } ?: IntArray(outW * outH).also { framePixels = it }
