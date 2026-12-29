@@ -59,8 +59,9 @@ class ScreenCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> { stopCapture(); stopSelf(); return START_NOT_STICKY }
-            ACTION_ZOOM_IN -> { zoom = (zoom + 0.5f).coerceAtMost(5f); broadcastStatus("Увеличение ${zoom}×", true); return START_NOT_STICKY }
-            ACTION_ZOOM_OUT -> { zoom = (zoom - 0.5f).coerceAtLeast(2f); broadcastStatus("Увеличение ${zoom}×", true); return START_NOT_STICKY }
+            ACTION_ZOOM_2 -> { setZoom(2f); return START_NOT_STICKY }
+            ACTION_ZOOM_3 -> { setZoom(3f); return START_NOT_STICKY }
+            ACTION_ZOOM_4 -> { setZoom(4f); return START_NOT_STICKY }
         }
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val resultData = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -196,6 +197,11 @@ class ScreenCaptureService : Service() {
         lens?.setFrame(bitmap)
     }
 
+    private fun setZoom(value: Float) {
+        zoom = value.coerceIn(2f, 4f)
+        broadcastStatus("Увеличение ${zoom}×", true)
+    }
+
     private fun stopCapture() {
         try { virtualDisplay?.release() } catch (_: Throwable) {}; virtualDisplay = null
         try { imageReader?.setOnImageAvailableListener(null, null); imageReader?.close() } catch (_: Throwable) {}; imageReader = null
@@ -222,8 +228,14 @@ class ScreenCaptureService : Service() {
     companion object {
         const val ACTION_STATUS = "com.geckotouch.magnifier.CAPTURE_STATUS"
         const val ACTION_STOP = "com.geckotouch.magnifier.STOP_CAPTURE"
-        const val ACTION_ZOOM_IN = "com.geckotouch.magnifier.ZOOM_IN"
-        const val ACTION_ZOOM_OUT = "com.geckotouch.magnifier.ZOOM_OUT"
+        const val ACTION_ZOOM_2 = "com.geckotouch.magnifier.ZOOM_2"
+        const val ACTION_ZOOM_3 = "com.geckotouch.magnifier.ZOOM_3"
+        const val ACTION_ZOOM_4 = "com.geckotouch.magnifier.ZOOM_4"
+        fun zoomAction(scale: Int): String = when (scale) {
+            2 -> ACTION_ZOOM_2
+            3 -> ACTION_ZOOM_3
+            else -> ACTION_ZOOM_4
+        }
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
         const val EXTRA_STATUS = "status"
